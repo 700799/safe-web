@@ -1,0 +1,16 @@
+{
+  "name": "safe-web",
+  "version": "0.1.0",
+  "description": "Website security inspector: TLS, DNS, headers, SBOM, CVEs, call-outs, ads, runtime/process tracing and speed — published as a static site + JSON API on GitHub Pages.",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "bin": { "safe-web": "bin/scan.js" },
+  "scripts": {
+    "scan": "node bin/scan.js",
+    "serve": "node bin/serve.js",
+    "test": "node --test test/scan.test.js"
+  },
+  "dependencies": {
+    "playwright": "1.63.0"
+  }
+}
