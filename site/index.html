@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://cdn.jsdelivr.net https://*.clerk.accounts.dev https://*.clerk.com; connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://clerk-telemetry.com; frame-src https://*.clerk.accounts.dev https://challenges.cloudflare.com; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>safe-web · website security inspector</title>
 <link rel="stylesheet" href="style.css">
@@ -15,9 +15,19 @@
     <nav class="top-nav">
       <button type="button" class="link" id="open-api">API</button>
       <button type="button" class="link" id="open-about">How it works</button>
+      <span id="clerk-user" class="clerk-user"></span>
     </nav>
   </div>
 </header>
+
+<div id="gate" hidden>
+  <div class="gate-card">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <h1>safe-web</h1>
+    <p>Sign in to run a security scan.</p>
+    <div id="clerk-signin"></div>
+  </div>
+</div>
 
 <main class="wrap">
   <section class="hero">
@@ -81,6 +91,7 @@
 <div id="tip" class="tip" hidden></div>
 
 <script src="score.js"></script>
+<script src="auth.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

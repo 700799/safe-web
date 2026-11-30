@@ -1,14 +1,25 @@
 # safe-web
 
-Website security inspector. Type in a URL, send one from another site, or let it spider — it
-reports how safe the site is in nine plain-language categories with a barometer score,
-recommendations, a speed test and a public JSON API.
+Website security inspector. Sign in, enter an approved URL (or let it spider) — it reports how
+safe the site is in nine plain-language categories with a barometer score, recommendations, a
+speed test and a JSON API.
 
-It is built to live entirely on GitHub:
+**Deployment (private, login-gated):**
 
-- **GitHub Pages** hosts the web app (`site/`) and the JSON API (`api/…`).
-- **GitHub Actions** is the worker: a runner performs each scan with a headless browser and publishes the result.
+- **Cloudflare Worker** (`worker/`) is the gate: it requires **Clerk** sign-in, enforces an
+  **allowlist** of scannable domains, rate-limits per user, triggers the scan, and serves
+  **private** results. It also serves the web app (`site/`) from the same origin. See
+  [`worker/README.md`](worker/README.md) to set it up.
+- **GitHub Actions** (`.github/workflows/private-scan.yml`) is the scan worker: triggered only by
+  the Worker, it runs the headless-browser scan and uploads results to a private **R2** bucket —
+  never to a public page.
 - **GitHub Models** (optional) supplies a small model that triages findings.
+
+> Results are private by design. The earlier public GitHub Pages publisher has been removed; if
+> Pages was ever enabled for this repo, disable it in **Settings → Pages**.
+
+The scanner core (`lib/`, `bin/`) is unchanged and still runs locally (`node bin/scan.js …`) and in
+CI — only the hosting, auth and trigger layer is new.
 
 ## What it checks
 
@@ -72,34 +83,39 @@ Guardrails: scanned content is untrusted, so the model can only annotate. It can
 findings, cannot dismiss critical/high findings that have direct evidence, and the un-reduced
 score never depends on it. If the model is unreachable the scan completes without it.
 
-## Set up on GitHub
+## Set up (private, login-gated)
 
-1. Merge this branch into `main` (issue, schedule and manual triggers only run from the default branch).
-2. **Settings → Pages → Source: GitHub Actions.**
-3. **Actions → Scan and publish → Run workflow**, enter a URL. The app appears at `https://<owner>.github.io/<repo>/`.
+Full steps are in **[`worker/README.md`](worker/README.md)**. In short:
 
-Optional: add sites to `targets.txt` for a weekly rescan (this builds the history used for drift
-detection); add an `NVD_API_KEY` secret for faster CVE lookups; set the variable
-`SAFEWEB_PUBLIC_SUBMIT=true` to let anyone request scans by issue (collaborators only by default).
+1. Create a **Clerk** app; note its publishable key and issuer.
+2. Create a Cloudflare **KV** namespace and **R2** bucket; fill `worker/wrangler.toml` (`CLERK_ISSUER`, `CLERK_PUBLISHABLE_KEY`, `GITHUB_REPO`, `ALLOWLIST`).
+3. `wrangler secret put GITHUB_TOKEN` (fine-grained PAT, Contents: read & write).
+4. Add R2 credentials as GitHub repo secrets/vars (for `private-scan.yml` to upload results).
+5. `wrangler deploy`. Sign in and scan an allowlisted domain.
+
+**Authorization model:** sign-in (Clerk) proves *who*; the allowlist proves *which domains* may be
+scanned. Both must pass, and there is no allow-all. Each user is rate-limited (KV).
 
 ## Requesting scans
 
-- **Web app** – enter a URL. If a report exists it is shown; otherwise *Request a scan* opens a prefilled issue titled `scan: <url>`, and the page loads the report when the worker publishes it.
-- **From another site** – link to `https://<owner>.github.io/<repo>/?url=example.com`, or use the bookmarklet in the app's *API* panel.
-- **API** – `POST /repos/<owner>/<repo>/dispatches` with `{"event_type":"scan","client_payload":{"url":"example.com","spider":5,"observe":30}}`.
-- **Active probes** only run from *Run workflow* or `repository_dispatch` (both need write access) — use them only on sites you are authorised to test. They are read-only GET requests validated by content signature; no exploit payloads are ever sent.
+- **Web app** – sign in, enter an approved URL. The gate verifies you, checks the allowlist and
+  rate limit, triggers the scan, and shows the private result when it is ready.
+- **API** – `POST /api/scan` `{ "url": "example.com" }` with a valid Clerk session. See the table in
+  [`worker/README.md`](worker/README.md).
+- **Active probes** are always sent as off from the gate; only a maintainer running the scanner
+  directly can enable them, for sites they are authorised to test. They are read-only GETs validated
+  by content signature; no exploit payloads are ever sent.
 
-## Query API (static JSON, CORS-enabled)
+## Private results (served by the Worker, signed-in only)
 
 ```
-api/index.json                     every scanned site: score, counts, verdict
-api/sites/<host>/summary.json      score, barometer band, severity counts, speed
-api/sites/<host>/latest.json       full report (findings, call-outs, process trace, CVEs, speed)
-api/sites/<host>/sbom.json         CycloneDX 1.5 SBOM + vulnerabilities
-api/sites/<host>/graph.json        asset graph (infrastructure) + exploration graph (tested paths)
-api/sites/<host>/history.json      score and third-party hosts across scans
-api/sites/<host>/badge.svg         embeddable badge
+GET /api/result/{host}                 full report (findings, call-outs, process trace, CVEs, speed, graph)
+GET /api/result/{host}/screenshot.jpg  page screenshot
+GET /api/scan/{scanId}                 scan status (queued / done / error)
+GET /api/list                          your recent scans
 ```
+
+Results are stored in your private R2 bucket under `results/sites/<host>/…` and `results/scans/<id>.json`.
 
 ## Run locally
 

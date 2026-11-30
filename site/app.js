@@ -3,7 +3,25 @@
   'use strict';
   var S = window.SafeWebScore;
   var $ = function (id) { return document.getElementById(id); };
-  var state = { report: null, history: null, repo: null, poll: null, base: 'api/' };
+  var state = { report: null, history: null, repo: null, poll: null, base: 'api/', apiMode: 'static', api: 'api' };
+
+  // --- data layer. In "worker" mode every call goes to the Clerk-gated Worker API
+  // (private results); in "static" mode it reads the published JSON (local/dev).
+  function auth() { return window.__SAFEWEB_AUTH || { mode: 'static', api: 'api' }; }
+  function apiUrl(p) { return (auth().api || 'api').replace(/\/$/, '') + p; }
+  function authFetch(path, opts) {
+    opts = opts || {};
+    var go = function (tok) {
+      var hd = {}; for (var k in (opts.headers || {})) hd[k] = opts.headers[k];
+      if (tok) hd.Authorization = 'Bearer ' + tok;
+      return fetch(path, { method: opts.method || 'GET', headers: hd, body: opts.body, cache: 'no-store', credentials: 'same-origin' });
+    };
+    var a = auth();
+    return a.getToken ? a.getToken().then(go, function () { return go(null); }) : Promise.resolve(go(null));
+  }
+  function wResult(host) { return authFetch(apiUrl('/result/' + encodeURIComponent(host))).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+  function wStatus(id) { return authFetch(apiUrl('/scan/' + id)).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+  function wList() { return authFetch(apiUrl('/list')).then(function (r) { return r.ok ? r.json() : { scans: [] }; }).catch(function () { return { scans: [] }; }); }
 
   /* ---------- tiny DOM helpers (all scanned text goes through textContent) ---------- */
   function h(tag, attrs) {
@@ -191,7 +209,7 @@
     var pages = (r.pages || []).length || 1;
     $('site-sub').textContent = pages + (pages === 1 ? ' page' : ' pages') + ' · ' + r.options.observeSeconds + 's watch' + (r.options.active ? ' · active probes' : ' · passive');
     var shot = $('shot');
-    if (r.screenshot) { shot.src = state.base + 'sites/' + slug(r.host) + '/' + r.screenshot; shot.hidden = false; } else shot.hidden = true;
+    if (r.screenshot) { shot.src = state.apiMode === 'worker' ? apiUrl('/result/' + encodeURIComponent(r.host) + '/screenshot.jpg') : state.base + 'sites/' + slug(r.host) + '/' + r.screenshot; shot.hidden = false; } else shot.hidden = true;
     var v = clear($('verdict'));
     if (r.ai && r.ai.status === 'ok') {
       v.appendChild(h('div', { class: 'v-label', text: 'Model triage · ' + r.ai.model + ' · generated, verify before relying on it' }));
@@ -206,13 +224,17 @@
     }
     renderSpeed(r.speed);
 
-    var dir = state.base + 'sites/' + slug(r.host) + '/';
     var act = clear($('actions'));
     act.appendChild(h('button', { type: 'button', class: 'link', text: 'Rescan', onclick: function () { requestScan(r.url); } }));
-    act.appendChild(h('a', { class: 'link', href: dir + 'latest.json', text: 'Full report (JSON)' }));
-    act.appendChild(h('a', { class: 'link', href: dir + 'sbom.json', text: 'SBOM (CycloneDX)' }));
+    if (state.apiMode === 'worker') {
+      act.appendChild(h('a', { class: 'link', href: apiUrl('/result/' + encodeURIComponent(r.host)), target: '_blank', rel: 'noopener', text: 'Full report (JSON)' }));
+    } else {
+      var dir = state.base + 'sites/' + slug(r.host) + '/';
+      act.appendChild(h('a', { class: 'link', href: dir + 'latest.json', text: 'Full report (JSON)' }));
+      act.appendChild(h('a', { class: 'link', href: dir + 'sbom.json', text: 'SBOM (CycloneDX)' }));
+    }
     if (r.graph) act.appendChild(h('button', { type: 'button', class: 'link', text: 'Asset & exploration map', onclick: function () { openGraph(r.graph); } }));
-    act.appendChild(h('a', { class: 'link', href: dir + 'badge.svg', text: 'Badge' }));
+    if (state.apiMode !== 'worker') act.appendChild(h('a', { class: 'link', href: state.base + 'sites/' + slug(r.host) + '/badge.svg', text: 'Badge' }));
 
     var grid = clear($('grid'));
     S.CATEGORIES.forEach(function (c) {
@@ -429,6 +451,19 @@
   }
   function apiBase() { return new URL(state.base, location.href).href; }
   function showApi() {
+    if (state.apiMode === 'worker') {
+      var base = apiUrl('');
+      return openInfo('API', [
+        h('p', { text: 'Results are private. The API below requires a signed-in session (it is served by the gated Worker on this origin), so only you can read your scans.' }),
+        table([{ label: 'Endpoint', get: function (x) { return h('code', { text: x[0] }); } }, { label: 'Returns', get: function (x) { return x[1]; } }], [
+          ['POST ' + base + '/scan', 'Queue a scan: { "url": "example.com" } → { scanId }. Allowlist + rate limit enforced.'],
+          ['GET ' + base + '/scan/{scanId}', 'Scan status (queued / done / error).'],
+          ['GET ' + base + '/result/{host}', 'Full private report for a scanned host.'],
+          ['GET ' + base + '/list', 'Your recent scans.'],
+        ]),
+        h('p', { class: 'muted', text: 'Only domains on the allowlist can be scanned, and each account is rate-limited. Requests without a valid Clerk session are rejected.' }),
+      ]);
+    }
     var b = apiBase(), ex = state.report ? slug(state.report.host) : 'example.com';
     var repo = state.repo || 'OWNER/REPO';
     openInfo('API', [
@@ -470,7 +505,30 @@
     var body = 'spider: ' + $('opt-spider').value + '\nobserve: ' + $('opt-observe').value + '\n\nRequested from the safe-web app.';
     return 'https://github.com/' + state.repo + '/issues/new?title=' + encodeURIComponent('scan: ' + url) + '&body=' + encodeURIComponent(body) + '&labels=scan';
   }
+  function workerScan(url) {
+    var u = parseTarget(url);
+    if (!u) return setStatus('Enter a valid website address.');
+    setStatus('Requesting scan of ' + u.host + '…');
+    clearInterval(state.poll);
+    authFetch(apiUrl('/scan'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: u.href }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+      .then(function (res) {
+        if (!res.ok) return setStatus((res.body && res.body.error) || 'Scan was not accepted.');
+        var id = res.body.scanId;
+        setStatus('Scan of ' + u.host + ' queued — this takes a few minutes…');
+        var tries = 0;
+        state.poll = setInterval(function () {
+          if (++tries > 80) { clearInterval(state.poll); return setStatus('Still running. Search ' + u.host + ' again in a moment.'); }
+          wStatus(id).then(function (m) {
+            if (!m) return;
+            if (m.status === 'done') { clearInterval(state.poll); load(u, true); }
+            else if (m.status === 'error') { clearInterval(state.poll); setStatus('The scan of ' + u.host + ' failed. Check the workflow run.'); }
+          });
+        }, 15000);
+      }, function () { setStatus('Could not reach the scan service.'); });
+  }
   function requestScan(url) {
+    if (state.apiMode === 'worker') return workerScan(url);
     if (!state.repo) { setStatus('Scans are queued through GitHub. This preview is not connected to a repository — run: node bin/scan.js ' + url + ' --out site/api'); return; }
     window.open(issueUrl(url), '_blank', 'noopener');
     var u = parseTarget(url);
@@ -486,6 +544,20 @@
     }, 20000);
   }
   function load(u, quiet) {
+    if (state.apiMode === 'worker') {
+      if (!quiet) setStatus('Looking up ' + u.host + '…');
+      return wResult(u.host).then(function (rep) {
+        if (!rep) {
+          state.report = null; $('report').hidden = true;
+          setStatus(['No report for ' + u.host + ' yet.', h('button', { type: 'button', class: 'primary', text: 'Scan it', onclick: function () { requestScan(u.href); } })]);
+          return;
+        }
+        state.report = rep; state.history = null;
+        setStatus('Report for ' + rep.host + ', scanned ' + ago(rep.finishedAt) + '.');
+        render();
+        try { history.replaceState(null, '', '?url=' + encodeURIComponent(u.host)); } catch (e) { /* ignore */ }
+      });
+    }
     var dir = state.base + 'sites/' + slug(u.host) + '/';
     if (!quiet) setStatus('Looking up ' + u.host + '…');
     return Promise.all([getJson(dir + 'latest.json'), getJson(dir + 'history.json')]).then(function (res) {
@@ -516,11 +588,27 @@
     });
   }
 
+  function renderRecentWorker(list) {
+    var scans = (list && list.scans) || [];
+    if (!scans.length) return;
+    $('recent-wrap').hidden = false;
+    var box = clear($('recent'));
+    scans.slice(0, 24).forEach(function (s) {
+      var label = s.status === 'done' && s.score != null ? (s.score + ' · ' + (s.band || S.band(s.score).label)) : (s.status || 'queued');
+      box.appendChild(h('button', { type: 'button', onclick: function () { $('url').value = s.host; load(parseTarget(s.host)); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+        h('span', { class: 'h', text: s.host }), h('span', { class: 's', text: label })));
+    });
+  }
+
   function init() {
-    var m = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
-    var seg = location.pathname.split('/').filter(Boolean)[0];
-    if (m && seg) state.repo = m[1] + '/' + seg;
-    getJson('config.json').then(function (c) { if (c && /^[\w.-]+\/[\w.-]+$/.test(c.repo || '')) state.repo = c.repo; });
+    state.apiMode = auth().mode === 'worker' ? 'worker' : 'static';
+    state.api = (auth().api || 'api').replace(/\/$/, '');
+    if (state.apiMode !== 'worker') {
+      var m = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+      var seg = location.pathname.split('/').filter(Boolean)[0];
+      if (m && seg) state.repo = m[1] + '/' + seg;
+      getJson('config.json').then(function (c) { if (c && /^[\w.-]+\/[\w.-]+$/.test(c.repo || '')) state.repo = c.repo; });
+    }
 
     var saved = store('safeweb-noise');
     if (saved != null) $('noise').checked = saved === '1';
@@ -529,7 +617,7 @@
       e.preventDefault();
       var u = parseTarget($('url').value);
       if (!u) return setStatus('Enter a website address such as example.com.');
-      load(u);
+      state.apiMode === 'worker' ? requestScan(u.href) : load(u);
     });
     $('open-api').addEventListener('click', showApi);
     $('open-about').addEventListener('click', showAbout);
@@ -537,12 +625,22 @@
     document.querySelectorAll('dialog').forEach(function (d) { d.addEventListener('click', function (e) { if (e.target === d) d.close(); }); });
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
 
-    getJson(state.base + 'index.json').then(function (index) {
-      renderRecent(index);
-      var q = new URLSearchParams(location.search).get('url');
-      var u = q && parseTarget(q);
+    var q = new URLSearchParams(location.search).get('url');
+    var u = q && parseTarget(q);
+    if (state.apiMode === 'worker') {
+      wList().then(renderRecentWorker);
       if (u) { $('url').value = u.host; load(u); }
-    });
+    } else {
+      getJson(state.base + 'index.json').then(function (index) {
+        renderRecent(index);
+        if (u) { $('url').value = u.host; load(u); }
+      });
+    }
   }
-  init();
+
+  var started = false;
+  function start() { if (started) return; started = true; init(); }
+  window.SafeWebApp = { start: start };
+  // Fallback: if no auth layer boots us within a tick (e.g. opened as a plain static file), start in static mode.
+  setTimeout(function () { if (!started && (!window.__SAFEWEB_CONFIG || window.__SAFEWEB_CONFIG.mode !== 'private')) start(); }, 60);
 })();

@@ -170,3 +170,13 @@ pre { background: var(--wash); border-radius: 8px; padding: 10px 12px; overflow-
   .scan-form { flex-direction: column; }
 }
 .legend .lg1 { background: var(--series-1); } .legend .lg2 { background: var(--series-2); }
+
+/* Clerk sign-in gate */
+.clerk-user { display: inline-flex; align-items: center; margin-left: 4px; }
+body.signed-out main, body.signed-out .foot { display: none; }
+#gate { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); padding: 24px; }
+.gate-card { text-align: center; display: grid; justify-items: center; gap: 10px; max-width: 420px; }
+.gate-card h1 { font-size: 22px; letter-spacing: -0.01em; }
+.gate-card p { color: var(--ink-2); }
+.gate-card #clerk-signin { margin-top: 10px; min-height: 40px; color: var(--ink-3); font-size: 13px; }
+.gate-card .brand-mark { width: 22px; height: 22px; }
