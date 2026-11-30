@@ -1,0 +1,258 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-30T07:20:23.171Z",
+    "tools": [
+      {
+        "vendor": "safe-web",
+        "name": "safe-web inspector",
+        "version": "0.1.0"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "name": "deluxedriving.com",
+      "bom-ref": "deluxedriving.com"
+    }
+  },
+  "components": [
+    {
+      "type": "application",
+      "name": "nginx",
+      "version": "1.24.0",
+      "purl": "pkg:generic/nginx@1.24.0",
+      "bom-ref": "pkg:generic/nginx@1.24.0",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "server header"
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "high"
+        },
+        {
+          "name": "safe-web:end-of-life",
+          "value": "2024-04-23"
+        },
+        {
+          "name": "safe-web:latest",
+          "value": "1.31.10"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "jquery",
+      "version": "3.7.1",
+      "purl": "pkg:npm/jquery@3.7.1",
+      "bom-ref": "pkg:npm/jquery@3.7.1",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "runtime global, script banner"
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "high"
+        },
+        {
+          "name": "safe-web:latest",
+          "value": "4.1.0"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "jquery-migrate",
+      "version": "3.4.1",
+      "purl": "pkg:npm/jquery-migrate@3.4.1",
+      "bom-ref": "pkg:npm/jquery-migrate@3.4.1",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "runtime global, script banner"
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "high"
+        },
+        {
+          "name": "safe-web:latest",
+          "value": "4.0.2"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "drivescout-leads (WordPress plugin)",
+      "version": "0.1.0",
+      "purl": "pkg:generic/wordpress-plugin-drivescout-leads@0.1.0",
+      "bom-ref": "pkg:generic/wordpress-plugin-drivescout-leads@0.1.0",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "asset ?ver="
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "elementor (WordPress plugin)",
+      "version": "4.4.1",
+      "purl": "pkg:generic/wordpress-plugin-elementor@4.4.1",
+      "bom-ref": "pkg:generic/wordpress-plugin-elementor@4.4.1",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "asset ?ver="
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "elementor-pro (WordPress plugin)",
+      "version": "4.3.2",
+      "purl": "pkg:generic/wordpress-plugin-elementor-pro@4.3.2",
+      "bom-ref": "pkg:generic/wordpress-plugin-elementor-pro@4.3.2",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "asset ?ver="
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hello-elementor (WordPress theme)",
+      "version": "3.5.2",
+      "purl": "pkg:generic/wordpress-plugin-hello-elementor@3.5.2",
+      "bom-ref": "pkg:generic/wordpress-plugin-hello-elementor@3.5.2",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "asset ?ver="
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "jquery-ui",
+      "version": "1.14.2",
+      "purl": "pkg:npm/jquery-ui@1.14.2",
+      "bom-ref": "pkg:npm/jquery-ui@1.14.2",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "runtime global"
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "high"
+        },
+        {
+          "name": "safe-web:latest",
+          "value": "1.14.2"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "WordPress",
+      "version": "7.1.5",
+      "purl": "pkg:generic/wordpress@7.1.5",
+      "bom-ref": "pkg:generic/wordpress@7.1.5",
+      "properties": [
+        {
+          "name": "safe-web:detected-via",
+          "value": "wp-content paths, core asset ?ver=, generator tag"
+        },
+        {
+          "name": "safe-web:confidence",
+          "value": "high"
+        },
+        {
+          "name": "safe-web:latest",
+          "value": "7.1.5"
+        }
+      ]
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "id": "CVE-2023-44487",
+      "source": {
+        "name": "NVD"
+      },
+      "description": "The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.",
+      "ratings": [
+        {
+          "severity": "high",
+          "score": 7.5,
+          "method": "CVSSv3"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:generic/nginx@1.24.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2025-23419",
+      "source": {
+        "name": "NVD"
+      },
+      "description": "When multiple server blocks are configured to share the same IP address and port, an attacker can use session resumption to bypass client certificate authentication requirements on these servers. This vulnerability arises when  TLS Session Tickets https://ngi…",
+      "ratings": [
+        {
+          "severity": "medium",
+          "score": 5.3,
+          "method": "CVSSv3"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:generic/nginx@1.24.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2007-2627",
+      "source": {
+        "name": "NVD"
+      },
+      "description": "Cross-site scripting (XSS) vulnerability in sidebar.php in WordPress, when custom 404 pages that call get_sidebar are used, allows remote attackers to inject arbitrary web script or HTML via the query string (PHP_SELF), a different vulnerability than CVE-2007…",
+      "ratings": [
+        {
+          "severity": "medium",
+          "score": 6.8,
+          "method": "CVSSv3"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:generic/wordpress@7.1.5"
+        }
+      ]
+    }
+  ]
+}
