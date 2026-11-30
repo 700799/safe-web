@@ -1,0 +1,3 @@
+# Watchlist: one site per line. These are rescanned every week so the history
+# (score drift, new third-party call-outs, new components) builds up over time.
+# example.com
