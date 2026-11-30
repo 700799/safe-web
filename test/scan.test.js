@@ -29,6 +29,10 @@ test('helpers', () => {
   assert.equal(builtinEol('php', '7.4.3').eol, '2022-11-28');
   assert.equal(classify('cdn.polyfill.io').category, 'compromised');
   assert.equal(classify('stats.g.doubleclick.net').category, 'ads');
+  const { decodeJwt } = require('../lib/checks/identity');
+  const tok = ['{"alg":"none","typ":"JWT"}', '{"sub":"1"}'].map((s) => Buffer.from(s).toString('base64url')).join('.') + '.';
+  assert.equal(decodeJwt(tok).header.alg, 'none');
+  assert.equal(decodeJwt('not.a.jwt'), null);
 });
 
 test('input validation refuses private and odd targets', () => {
@@ -88,6 +92,21 @@ test('end-to-end scan of the insecure fixture site', { skip: !loadPlaywright() &
     assert.ok(has('ads', /High-risk ad network/) && has('ads', /pop-under/) && has('ads', /notification permission/));
     assert.ok(has('runtime', /decodes and executes hidden code/) && has('runtime', /Invisible iframe/));
     assert.ok(has('exposure', /Git repository/) && has('exposure', /\.env/) && has('exposure', /phpinfo/) && has('exposure', /AWS access key/) && has('exposure', /Password form/) && has('exposure', /Directory listing/));
+    // harvesting + identity + calibration
+    assert.ok(has('exposure', /internal route.*client-side code/i), 'client-side routes harvested');
+    assert.ok(has('exposure', /Source maps expose application source code/), 'source map with sourcesContent');
+    assert.ok(has('exposure', /Runtime configuration file is public/), 'env.js runtime config');
+    assert.ok(has('exposure', /Public API specification/), 'swagger spec');
+    assert.ok(has('exposure', /"alg": "none"/), 'alg:none JWT');
+    assert.ok(has('headers', /JavaScript-readable cookie/), 'token in non-HttpOnly cookie');
+    assert.ok(has('exposure', /implicit flow/i) && has('exposure', /Identity provider: Okta/), 'OAuth implicit flow + Okta');
+    assert.ok(has('exposure', /self-registration/i), 'open registration');
+    const idData = r.categories.exposure.data.identity;
+    assert.ok(idData.tokens.some((t) => t.alg === 'none') && idData.idps.includes('Okta'));
+    assert.ok(r.categories.exposure.data.harvest.apiSpecs.length > 0 && r.categories.exposure.data.harvest.sourceMaps.some((m) => m.sourcesContent));
+    const g = r.graph;
+    assert.ok(g.asset.summary.hosts > 0 && g.asset.nodes.some((n) => n.type === 'endpoint') && g.asset.nodes.some((n) => n.type === 'idp'), 'asset graph populated');
+    assert.ok(g.exploration.summary.exposed > 0 && g.exploration.summary.paths > 2, 'exploration graph records outcomes');
     const rt = r.categories.runtime.data;
     assert.ok(rt.processes.some((p) => !p.baseline && p.type === 'renderer'), 'renderer spawned for the site is traced');
     assert.ok(!rt.processes.some((p) => p.foreign));
@@ -98,7 +117,7 @@ test('end-to-end scan of the insecure fixture site', { skip: !loadPlaywright() &
     assert.equal(r.score.band.key, 'stormy');
 
     const p = publish(out, r);
-    for (const f of ['latest.json', 'summary.json', 'sbom.json', 'history.json', 'badge.svg']) assert.ok(fs.existsSync(path.join(p.dir, f)), f);
+    for (const f of ['latest.json', 'summary.json', 'sbom.json', 'graph.json', 'history.json', 'badge.svg']) assert.ok(fs.existsSync(path.join(p.dir, f)), f);
     const sbom = JSON.parse(fs.readFileSync(path.join(p.dir, 'sbom.json')));
     assert.equal(sbom.bomFormat, 'CycloneDX');
     assert.ok(sbom.components.some((c) => c.name === 'jquery' && c.version === '1.12.4') && sbom.vulnerabilities.length > 5);

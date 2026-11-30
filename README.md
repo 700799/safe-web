@@ -22,15 +22,39 @@ It is built to live entirely on GitHub:
 | Call-outs | Every host the page contacts, classified; compromised CDNs, URLhaus malware hosts, data sent to unknown parties, missing SRI |
 | Ads & Trackers | Ad networks, high-risk (pop-under/push) networks, pop-unders, forced redirects, permission bait, session replay, fingerprinting |
 | Runtime & Processes | Activity timeline over the watch window, late call-outs, **browser process tree spawned by the site**, downloads, miners, obfuscated code, hidden iframes, drift since the previous scan |
-| Exposure & Exploits | Debug/error pages, secrets in page source, insecure login forms, mixed content; optional active probes for `/.git`, `/.env`, backups, phpinfo, actuator, admin panels… |
+| Exposure & Exploits | Debug/error pages, secrets in page source, insecure login forms, mixed content; **application & API harvesting** (JS bundles, source maps, `/env.js` runtime config, OpenAPI/Swagger specs → internal routes); **identity config** (unsigned `alg:none` JWTs, tokens in JS-readable storage, OAuth implicit flow / missing PKCE, which IdP — Okta/Entra/Cognito — and open self-registration); optional active probes for `/.git`, `/.env`, backups, phpinfo, actuator, admin panels… |
+
+Every check contributes to a shared **blackboard**: an **asset graph** (discovered hosts, components, endpoints, identity providers) and an **exploration graph** (every path tested and its outcome). Both are published as `graph.json` and shown in the app under *Asset & exploration map*.
 
 The **speed test** (TTFB, FCP, LCP, TBT, CLS, weight, requests, with fixes) is shown beside the barometer and does not affect the safety score.
+
+Before active fuzzing, agents send a couple of deliberately non-existent requests (e.g.
+`/zzz-nonexistent-xyz123`) to **calibrate the target's 404 behaviour**, so a server that answers
+`200` for everything (a soft 404) doesn't turn every probe into a false positive.
 
 ### Reduce noise & false positives
 
 The toggle hides informational items, low-confidence matches (for example CVEs matched only on a
 version banner, which distributions often back-port fixes for) and anything the triage model
 dismissed — then recalculates the barometer from what is left.
+
+### Scope of the identity checks
+
+These are **passive and report-only**. The scanner inspects tokens the site already issued, the
+OAuth parameters in links and redirects, which IdP is in use, and whether a public sign-up page
+exists. It never forges tokens, submits credentials, sprays passwords, attempts sign-up, or probes
+an auth endpoint — it flags misconfigurations for you to fix, it does not attack them.
+
+### Debugging a scan with mitmproxy
+
+`node bin/debug-proxy.js` starts mitmproxy (install it separately) and records every flow. Point a
+scan at it to intercept and inspect the raw HTTP the headless browser sends and receives:
+
+```
+node bin/debug-proxy.js                                   # one shell
+SAFEWEB_BROWSER_PROXY=http://127.0.0.1:8080 \
+  node bin/scan.js example.com --active                   # another
+```
 
 ### Triage model ("distilled model")
 
@@ -72,6 +96,7 @@ api/index.json                     every scanned site: score, counts, verdict
 api/sites/<host>/summary.json      score, barometer band, severity counts, speed
 api/sites/<host>/latest.json       full report (findings, call-outs, process trace, CVEs, speed)
 api/sites/<host>/sbom.json         CycloneDX 1.5 SBOM + vulnerabilities
+api/sites/<host>/graph.json        asset graph (infrastructure) + exploration graph (tested paths)
 api/sites/<host>/history.json      score and third-party hosts across scans
 api/sites/<host>/badge.svg         embeddable badge
 ```

@@ -211,6 +211,7 @@
     act.appendChild(h('button', { type: 'button', class: 'link', text: 'Rescan', onclick: function () { requestScan(r.url); } }));
     act.appendChild(h('a', { class: 'link', href: dir + 'latest.json', text: 'Full report (JSON)' }));
     act.appendChild(h('a', { class: 'link', href: dir + 'sbom.json', text: 'SBOM (CycloneDX)' }));
+    if (r.graph) act.appendChild(h('button', { type: 'button', class: 'link', text: 'Asset & exploration map', onclick: function () { openGraph(r.graph); } }));
     act.appendChild(h('a', { class: 'link', href: dir + 'badge.svg', text: 'Badge' }));
 
     var grid = clear($('grid'));
@@ -350,6 +351,27 @@
     },
     exposure: function (d) {
       var out = [];
+      var hv = d.harvest || {};
+      if (hv.routes && hv.routes.length) {
+        out.push(h('h3', { text: 'Internal routes named in client-side code (' + hv.routes.length + ')' }));
+        out.push(h('p', { class: 'muted', text: 'Harvested from delivered JavaScript, API specs and runtime config for your attack-surface map. The scanner lists them; it does not call them.' }));
+        out.push(h('div', { class: 'ev', text: hv.routes.slice(0, 80).join('   ') }));
+      }
+      if (hv.apiSpecs && hv.apiSpecs.length) { out.push(h('h3', { text: 'Public API specifications' })); out.push(table([{ label: 'Path', get: function (x) { return x.path; } }, { label: 'Endpoints', num: true, get: function (x) { return x.endpoints; } }, { label: 'Title', get: function (x) { return x.title; } }], hv.apiSpecs)); }
+      if (hv.sourceMaps && hv.sourceMaps.length) { out.push(h('h3', { text: 'Source maps' })); out.push(table([{ label: 'URL', get: function (x) { return x.url; } }, { label: 'Source files', num: true, get: function (x) { return x.sources; } }, { label: 'Embeds source', get: function (x) { return x.sourcesContent ? sevChip('medium', 'yes') : 'no'; } }], hv.sourceMaps)); }
+      if (hv.runtimeConfig && hv.runtimeConfig.length) { out.push(h('p', null, h('strong', { text: 'Runtime config exposed at: ' }), hv.runtimeConfig.map(function (c) { return c.path; }).join(', '))); }
+      if (d.calibration) out.push(h('p', { class: 'muted', text: '404 baseline: ' + (d.calibration.soft404 ? 'server returns 200 for unknown paths (soft 404) — probe hits were confirmed by content signature against this baseline.' : 'normal not-found behaviour; statuses ' + (d.calibration.statuses || []).join('/') + '.') }));
+
+      var id = d.identity;
+      if (id) {
+        out.push(h('h3', { text: 'Identity & authentication (observed, not tested)' }));
+        if (id.idps && id.idps.length) out.push(h('p', null, h('strong', { text: 'Identity provider(s): ' }), id.idps.join(', ')));
+        if (id.tokens && id.tokens.length) out.push(table([{ label: 'alg', get: function (t) { return t.alg === 'none' ? sevChip('high', 'none') : t.alg; } }, { label: 'Where', get: function (t) { return t.where; } }, { label: 'HttpOnly', get: function (t) { return t.httpOnly ? 'yes' : 'no'; } }, { label: 'Expires', get: function (t) { return t.exp ? new Date(t.exp * 1000).toLocaleDateString() : '—'; } }, { label: 'Token', get: function (t) { return t.masked; } }], id.tokens));
+        if (id.oauth && id.oauth.length) out.push(table([{ label: 'Authorize host', get: function (x) { return x.host; } }, { label: 'response_type', get: function (x) { return x.responseType || '—'; } }, { label: 'PKCE', get: function (x) { return x.pkce ? 'yes' : (x.responseType === 'code' ? sevChip('low', 'no') : '—'); } }], id.oauth));
+        if (id.cognito) out.push(kv({ 'Amazon Cognito host': id.cognito.host, 'User pool': id.cognito.userPool, 'Client ID': id.cognito.clientId }));
+        if (id.registration && id.registration.length) out.push(h('p', null, h('strong', { text: 'Self-registration pages: ' }), id.registration.join(', ')));
+      }
+
       if (d.probes && d.probes.length) {
         out.push(h('h3', { text: 'Active probes (read-only GET requests)' }));
         out.push(table([{ label: 'Path', get: function (p) { return p.path; } }, { label: 'HTTP status', num: true, get: function (p) { return p.status; } }, { label: 'Result', get: function (p) { return p.exposed ? sevChip('critical', 'Exposed') : 'not exposed'; } }], d.probes));
@@ -389,6 +411,22 @@
     append(clear($('info-body')), nodes);
     $('info').showModal();
   }
+  var OUTCOME = { exposed: ['critical', 'Exposed'], blocked: ['pass', 'Blocked'], reachable: ['low', 'Reachable'], visited: ['info', 'Visited'], absent: ['pass', 'Not present'], error: ['medium', 'Error'] };
+  function metaStr(m) { return Object.keys(m || {}).filter(function (k) { return m[k] !== false && m[k] != null && m[k] !== ''; }).map(function (k) { return k + ': ' + m[k]; }).join(', '); }
+  function openGraph(g) {
+    var s = g.asset.summary, es = g.exploration.summary;
+    var chips = h('div', { class: 'counts' }, [
+      sevChip('info', s.hosts + ' hosts'), sevChip('info', s.components + ' components'), sevChip('info', s.endpoints + ' endpoints'),
+      sevChip('info', s.idps + ' identity providers'), sevChip(es.exposed ? 'high' : 'pass', es.exposed + ' exposed'), sevChip('info', es.paths + ' paths tested')]);
+    openInfo('Asset & exploration map', [
+      h('p', { text: g.note }),
+      chips,
+      h('h3', { text: 'Asset graph — discovered infrastructure' }),
+      table([{ label: 'Type', get: function (n) { return n.type; } }, { label: 'Asset', get: function (n) { return n.label; } }, { label: 'Notes', get: function (n) { return metaStr(n.meta); } }], g.asset.nodes.slice(0, 250)),
+      h('h3', { text: 'Exploration graph — paths tested' }),
+      table([{ label: 'Path', get: function (t) { return t.path; } }, { label: 'Method', get: function (t) { return t.method; } }, { label: 'Status', num: true, get: function (t) { return t.status; } }, { label: 'Outcome', get: function (t) { var o = OUTCOME[t.outcome] || ['info', t.outcome]; return sevChip(o[0], o[1]); } }], g.exploration.tested.slice(0, 250)),
+    ]);
+  }
   function apiBase() { return new URL(state.base, location.href).href; }
   function showApi() {
     var b = apiBase(), ex = state.report ? slug(state.report.host) : 'example.com';
@@ -400,6 +438,7 @@
         [b + 'sites/{host}/summary.json', 'Score, barometer band, severity counts, speed score'],
         [b + 'sites/{host}/latest.json', 'Full report: findings, call-outs, process trace, CVEs, speed'],
         [b + 'sites/{host}/sbom.json', 'CycloneDX 1.5 SBOM with vulnerabilities'],
+        [b + 'sites/{host}/graph.json', 'Asset graph (infrastructure) and exploration graph (tested paths)'],
         [b + 'sites/{host}/history.json', 'Score and third-party hosts across past scans'],
         [b + 'sites/{host}/badge.svg', 'Embeddable barometer badge'],
       ]),

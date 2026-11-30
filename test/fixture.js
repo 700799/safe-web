@@ -4,7 +4,15 @@
 const http = require('node:http');
 
 const JQUERY = `/*! jQuery v1.12.4 | (c) jQuery Foundation | jquery.org/license */
-window.jQuery = window.$ = function () {}; jQuery.fn = { jquery: '1.12.4' };`;
+window.jQuery = window.$ = function () {}; jQuery.fn = { jquery: '1.12.4' };
+//# sourceMappingURL=jquery-1.12.4.min.js.map`;
+
+// An unsigned ("alg":"none") JWT, as some misconfigured apps issue. Built at load so it is valid.
+const JWT_NONE = ['{"alg":"none","typ":"JWT"}', '{"sub":"42","role":"user","exp":9999999999}'].map((s) => Buffer.from(s).toString('base64url')).join('.') + '.';
+
+const SOURCE_MAP = JSON.stringify({ version: 3, sources: ['webpack:///src/jquery.js', 'webpack:///src/api/users.js'], sourcesContent: ['// original source', '// internal api client'], mappings: '' });
+const ENV_JS = 'window.__ENV = { API_URL: "https://api.example.test", clientId: "abcdef0123456789abcdef", region: "us-east-1", userPoolId: "us-east-1_AbCdEf123", cognito: true };';
+const SWAGGER = JSON.stringify({ openapi: '3.0.0', info: { title: 'Internal API' }, paths: { '/api/v1/users': {}, '/api/v1/orders': {}, '/admin/reset': {} } });
 
 const HOME = `<!doctype html><html><head><title>Totally Safe Shop</title>
 <meta name="generator" content="WordPress 4.7.1">
@@ -14,8 +22,12 @@ const HOME = `<!doctype html><html><head><title>Totally Safe Shop</title>
 <script src="http://a.popads.net/pop.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.11/lodash.min.js"></script>
 </head><body>
+<script src="/env.js"></script>
 <h1>Totally Safe Shop</h1>
-<p style="height:900px">Welcome. <a href="/about">About us</a> <a href="/logout">Log out</a></p>
+<p style="height:900px">Welcome. <a href="/about">About us</a> <a href="/logout">Log out</a>
+<a href="/signup">Create account</a>
+<a href="https://dev-99.okta.com/oauth2/v1/authorize?response_type=token&client_id=0oatest">Log in with SSO</a></p>
+<script>var routes = ["/api/v1/users", "/internal/admin", "/api/v1/orders"];</script>
 <form action="http://login.evil-example.test/collect" method="post"><input name="u"><input type="password" name="p"><button>Sign in</button></form>
 <iframe src="http://hidden-frame.example-tracker.xyz/f" width="1" height="1" style="opacity:0"></iframe>
 <script>
@@ -36,13 +48,17 @@ function createFixture() {
     switch (url.pathname) {
       case '/':
         return send(200, 'text/html', HOME, {
-          'set-cookie': ['PHPSESSID=abc123; path=/', 'theme=dark; path=/'],
+          'set-cookie': ['PHPSESSID=abc123; path=/', 'theme=dark; path=/', `session=${JWT_NONE}; path=/`],
           ...(origin ? { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' } : {}),
         });
       case '/about': return send(200, 'text/html', '<!doctype html><title>About</title><h1>About</h1><a href="/">Home</a><script src="/js/jquery-1.12.4.min.js"></script>');
       case '/popunder': return send(200, 'text/html', '<title>ad</title>buy now');
       case '/logout': return send(200, 'text/html', 'should never be crawled');
       case '/js/jquery-1.12.4.min.js': return send(200, 'application/javascript', JQUERY);
+      case '/js/jquery-1.12.4.min.js.map': return send(200, 'application/json', SOURCE_MAP);
+      case '/env.js': return send(200, 'application/javascript', ENV_JS);
+      case '/swagger.json': return send(200, 'application/json', SWAGGER);
+      case '/signup': return send(200, 'text/html', '<!doctype html><title>Sign up</title><form method="post"><input name="email"><input type="password" name="pw"><button>Create account</button></form>');
       case '/js/': return send(200, 'text/html', '<html><head><title>Index of /js</title></head><body><h1>Index of /js</h1></body></html>');
       case '/.git/HEAD': return send(200, 'text/plain', 'ref: refs/heads/main\n');
       case '/.env': return send(200, 'text/plain', 'DB_HOST=localhost\nDB_PASSWORD=hunter2\nAPP_KEY=base64:abc\n');
