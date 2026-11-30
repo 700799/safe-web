@@ -1,30 +1,5 @@
 {
-  "sites": [
-    {
-      "host": "deluxedriving.com",
-      "url": "https://deluxedriving.com/",
-      "finishedAt": "2026-11-30T07:20:23.171Z",
-      "score": 39,
-      "scoreReduced": 46,
-      "band": "Rain",
-      "bandReduced": "Rain",
-      "counts": {
-        "critical": 0,
-        "high": 2,
-        "medium": 6,
-        "low": 5,
-        "info": 11,
-        "pass": 10
-      },
-      "speed": 91,
-      "components": 9,
-      "cves": 3,
-      "thirdPartyHosts": 9,
-      "verdict": null,
-      "pagesScanned": 1,
-      "activeProbes": false
-    }
-  ],
-  "updated": "2026-11-30T07:20:23.171Z",
+  "sites": [],
+  "updated": "2026-11-30T07:29:09.734Z",
   "schema": 1
 }
