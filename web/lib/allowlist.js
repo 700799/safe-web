@@ -1,7 +1,6 @@
-// Target authorisation. Logging in proves *who* is asking; the allowlist proves they are
-// allowed to scan *this* target. Both gates must pass. Entries are registrable domains
-// (e.g. "example.com"); a host is allowed if it equals an entry or is a subdomain of one.
-// There is deliberately no "*" / allow-all — that would defeat the point.
+// Target authorisation. Login proves *who* is asking; the allowlist proves they may scan *this*
+// target. Both gates must pass. Entries are registrable domains (e.g. "example.com"); a host is
+// allowed if it equals an entry or is a subdomain of one. There is deliberately no allow-all.
 
 export function parseAllowlist(raw) {
   return String(raw || '')
@@ -19,7 +18,6 @@ export function hostOf(input) {
   if (!/^https?:$/.test(u.protocol)) return null;
   if (u.username || u.password) return null;
   const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  // Never allow private / loopback / internal targets, regardless of the allowlist.
   if (host === 'localhost' || /\.(localhost|local|internal|lan|home\.arpa)$/.test(host)) return null;
   if (/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|fc|fd|fe80)/i.test(host)) return null;
   if (!host.includes('.')) return null;
@@ -31,8 +29,7 @@ export function isAllowed(host, allowlist) {
   return allowlist.some((d) => host === d || host.endsWith('.' + d));
 }
 
-// Normalise a host to a safe object-storage key segment. Must match the scanner's
-// publish.js slug() exactly, so the Worker reads the same path the workflow wrote.
+// Must match the scanner's publish.js slug() exactly, so we read the key the workflow wrote.
 export function safeHost(host) {
   return String(host).toLowerCase().replace(/:/g, '_').replace(/[^a-z0-9._-]/g, '-').replace(/^\.+/, '').slice(0, 120) || 'unknown';
 }

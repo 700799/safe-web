@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "safe-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2024-12-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Per-user rate limiting.  wrangler kv namespace create RL  → paste the id here.
+  "kv_namespaces": [{ "binding": "RL", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }],
+  // Private scan results.  wrangler r2 bucket create safe-web-results
+  "r2_buckets": [{ "binding": "RESULTS", "bucket_name": "safe-web-results" }],
+  "vars": {
+    // The repo whose Actions workflow runs the scan, e.g. 700799/safe-web
+    "GITHUB_REPO": "",
+    // Comma/space separated registrable domains that may be scanned. No wildcard-all.
+    "ALLOWLIST": "",
+    "RATE_LIMIT": "10",
+    "RATE_WINDOW": "3600"
+  }
+  // Secrets (set with `wrangler secret put <NAME>`, or web/.dev.vars for local dev):
+  //   CLERK_SECRET_KEY        Clerk backend key (sk_...)
+  //   TURNSTILE_SECRET_KEY    Cloudflare Turnstile secret (0x...)
+  //   GITHUB_TOKEN            fine-grained PAT for GITHUB_REPO, Contents: read & write
+  // Build-time public vars (web/.env — inlined into the client bundle by Next):
+  //   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY   pk_...
+  //   NEXT_PUBLIC_TURNSTILE_SITE_KEY      0x...
+}

@@ -1,6 +1,2 @@
 node_modules/
-site/api/
-site/config.json
-worker/node_modules/
-worker/.dev.vars
-worker/.wrangler/
+*.log

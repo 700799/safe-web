@@ -1,0 +1,25 @@
+{
+  "name": "safe-web-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "safe-web — Next.js (plain JS) app on Cloudflare Workers: Clerk login + Turnstile CAPTCHA gate that authorises scans and serves private results from R2.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^6.9.6",
+    "next": "15.1.6",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "^1.0.0",
+    "wrangler": "^3.99.0"
+  }
+}

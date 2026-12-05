@@ -1,0 +1,11 @@
+# Copy to web/.dev.vars for local `next dev` / `opennextjs-cloudflare preview`.
+# Server-side secrets (never commit the real file):
+CLERK_SECRET_KEY=sk_test_...
+TURNSTILE_SECRET_KEY=0x...
+GITHUB_TOKEN=github_pat_...
+
+# Non-secret config (can also live in wrangler.jsonc [vars]):
+GITHUB_REPO=700799/safe-web
+ALLOWLIST=deluxedriving.com example.com
+RATE_LIMIT=10
+RATE_WINDOW=3600
