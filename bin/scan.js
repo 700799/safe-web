@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { scan } = require('../lib/scan');
 const { publish, previous } = require('../lib/publish');
-const Score = require('../site/score.js');
+const Score = require('../lib/score.js');
 
 function parseArgs(argv) {
   const a = { urls: [], spider: 1, observe: 15, active: false, ai: true, out: null, json: false, failUnder: null };

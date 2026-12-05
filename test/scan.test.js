@@ -14,7 +14,7 @@ const { resolve } = require('../bin/resolve-request');
 const { isPrivateIp, cmpVer, inRange, registrableDomain } = require('../lib/util');
 const { fromScriptUrl, builtinEol } = require('../lib/checks/fingerprint');
 const { classify } = require('../lib/data/domains');
-const Score = require('../site/score.js');
+const Score = require('../lib/score.js');
 const { loadPlaywright } = require('../lib/browser');
 
 test('helpers', () => {

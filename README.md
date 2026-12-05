@@ -1,14 +1,23 @@
 # safe-web
 
-Website security inspector. Type in a URL, send one from another site, or let it spider — it
-reports how safe the site is in nine plain-language categories with a barometer score,
-recommendations, a speed test and a public JSON API.
+Website security inspector. Sign in, enter an approved URL (or let it spider) — it reports how
+safe the site is in nine plain-language categories with a barometer score, recommendations, a
+speed test and a JSON API.
 
-It is built to live entirely on GitHub:
+**Deployment (private, login- and CAPTCHA-gated) — all JavaScript:**
 
-- **GitHub Pages** hosts the web app (`site/`) and the JSON API (`api/…`).
-- **GitHub Actions** is the worker: a runner performs each scan with a headless browser and publishes the result.
+- **`web/`** — a plain-JS **Next.js** app deployed to **Cloudflare Workers** (via the OpenNext
+  adapter). It requires **Clerk** sign-in and a **Cloudflare Turnstile** CAPTCHA on every scan,
+  enforces a domain **allowlist**, rate-limits per user (KV), triggers the scan, and serves
+  **private** results from **R2**. Setup: [`web/README.md`](web/README.md).
+- **`.github/workflows/private-scan.yml`** — the scan worker on **GitHub Actions**: triggered only
+  by the app, it runs the headless-browser scan and uploads results to the private R2 bucket. A
+  Cloudflare Worker can't run Chromium, so the scanner stays here.
+- **`lib/`, `bin/`** — the scanner core (Node, all JavaScript); runs locally (`node bin/scan.js …`)
+  and in CI, unchanged.
 - **GitHub Models** (optional) supplies a small model that triages findings.
+
+> Results are private by design — nothing is published publicly.
 
 ## What it checks
 
@@ -72,42 +81,52 @@ Guardrails: scanned content is untrusted, so the model can only annotate. It can
 findings, cannot dismiss critical/high findings that have direct evidence, and the un-reduced
 score never depends on it. If the model is unreachable the scan completes without it.
 
-## Set up on GitHub
+## Set up
 
-1. Merge this branch into `main` (issue, schedule and manual triggers only run from the default branch).
-2. **Settings → Pages → Source: GitHub Actions.**
-3. **Actions → Scan and publish → Run workflow**, enter a URL. The app appears at `https://<owner>.github.io/<repo>/`.
+Full steps are in **[`web/README.md`](web/README.md)**. In short:
 
-Optional: add sites to `targets.txt` for a weekly rescan (this builds the history used for drift
-detection); add an `NVD_API_KEY` secret for faster CVE lookups; set the variable
-`SAFEWEB_PUBLIC_SUBMIT=true` to let anyone request scans by issue (collaborators only by default).
+1. Create a **Clerk** app (enable Bot protection for CAPTCHA at sign-in) and a **Turnstile** widget.
+2. Create a Cloudflare **KV** namespace and **R2** bucket; fill `web/wrangler.jsonc` (`GITHUB_REPO`, `ALLOWLIST`) and `web/.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`).
+3. `wrangler secret put` `CLERK_SECRET_KEY`, `TURNSTILE_SECRET_KEY`, `GITHUB_TOKEN` (fine-grained PAT, Contents: read & write).
+4. Add R2 credentials as GitHub repo secrets/vars (for `private-scan.yml` to upload results).
+5. `cd web && npm run deploy`. Sign in, solve the CAPTCHA, scan an allowlisted domain.
+
+**Authorization model:** sign-in (Clerk) proves *who*; a fresh Turnstile CAPTCHA is verified on
+*every* scan; the allowlist proves *which domains* may be scanned. All must pass, there is no
+allow-all, and each user is rate-limited (KV).
 
 ## Requesting scans
 
-- **Web app** – enter a URL. If a report exists it is shown; otherwise *Request a scan* opens a prefilled issue titled `scan: <url>`, and the page loads the report when the worker publishes it.
-- **From another site** – link to `https://<owner>.github.io/<repo>/?url=example.com`, or use the bookmarklet in the app's *API* panel.
-- **API** – `POST /repos/<owner>/<repo>/dispatches` with `{"event_type":"scan","client_payload":{"url":"example.com","spider":5,"observe":30}}`.
-- **Active probes** only run from *Run workflow* or `repository_dispatch` (both need write access) — use them only on sites you are authorised to test. They are read-only GET requests validated by content signature; no exploit payloads are ever sent.
+- **Web app** – sign in, solve the CAPTCHA, enter an approved URL. The gate verifies you + the
+  CAPTCHA, checks the allowlist and rate limit, triggers the scan, and shows the private result.
+- **API** – `POST /api/scan` `{ "url": "example.com", "turnstileToken": "..." }` with a valid Clerk
+  session. See the table in [`web/README.md`](web/README.md).
+- **Active probes** are always sent as off from the gate; only a maintainer running the scanner
+  directly can enable them, for sites they are authorised to test. They are read-only GETs validated
+  by content signature; no exploit payloads are ever sent.
 
-## Query API (static JSON, CORS-enabled)
+## Private results (served by the app, signed-in only)
 
 ```
-api/index.json                     every scanned site: score, counts, verdict
-api/sites/<host>/summary.json      score, barometer band, severity counts, speed
-api/sites/<host>/latest.json       full report (findings, call-outs, process trace, CVEs, speed)
-api/sites/<host>/sbom.json         CycloneDX 1.5 SBOM + vulnerabilities
-api/sites/<host>/graph.json        asset graph (infrastructure) + exploration graph (tested paths)
-api/sites/<host>/history.json      score and third-party hosts across scans
-api/sites/<host>/badge.svg         embeddable badge
+GET /api/result/{host}              full report (findings, call-outs, process trace, CVEs, speed, graph)
+GET /api/result/{host}/screenshot   page screenshot
+GET /api/scan/{scanId}              scan status (queued / done / error)
+GET /api/list                       your recent scans
 ```
+
+Results are stored in your private R2 bucket under `results/sites/<host>/…` and `results/scans/<id>.json`.
 
 ## Run locally
 
 ```
+# scanner core (Node)
 npm install && npx playwright install chromium
-node bin/scan.js example.com --spider 5 --observe 30 --out site/api
-node bin/serve.js            # http://127.0.0.1:4173/?url=example.com
+node bin/scan.js example.com --spider 5 --observe 30 --out /tmp/safeweb-api
 npm test                     # scans the deliberately insecure site in test/fixture.js
+
+# web app (Next.js on Cloudflare)
+cd web && npm install && npm run dev
+npm test                     # gate unit tests (allowlist, Turnstile, auth order)
 ```
 
 ## Limits worth knowing

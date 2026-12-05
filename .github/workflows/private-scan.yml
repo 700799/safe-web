@@ -1,0 +1,107 @@
+name: Private scan
+
+# Triggered only by the Cloudflare Worker (repository_dispatch) after it has verified the
+# signed-in user, the allowlist and the rate limit. Scans the target and uploads the results
+# to a private R2 bucket — never to GitHub Pages. The Worker serves those results only to the
+# signed-in user who requested them.
+on:
+  repository_dispatch:
+    types: [scan]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safe-web-private-scan-${{ github.event.client_payload.scanId }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve request
+        id: req
+        env:
+          EVENT_NAME: repository_dispatch
+          CLIENT_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+        run: node bin/resolve-request.js
+
+      - name: Read scan metadata
+        id: meta
+        env:
+          CLIENT_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+          TARGET_URL: ${{ steps.req.outputs.url }}
+        run: |
+          node -e '
+            const p = JSON.parse(process.env.CLIENT_PAYLOAD || "{}");
+            const { slug } = require("./lib/publish");
+            const host = new URL(process.env.TARGET_URL).host;
+            const out = `scanId=${(p.scanId||"").replace(/[^0-9a-f-]/gi,"")}\nhost=${host}\nslug=${slug(host)}\n`;
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, out);
+          '
+
+      - name: Install scanner
+        if: steps.req.outputs.run == 'true'
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Scan
+        if: steps.req.outputs.run == 'true'
+        id: scan
+        env:
+          TARGET_URL: ${{ steps.req.outputs.url }}
+          SPIDER: ${{ steps.req.outputs.spider }}
+          OBSERVE: ${{ steps.req.outputs.observe }}
+          ACTIVE: ${{ steps.req.outputs.active }}
+          SAFEWEB_AI: ${{ vars.SAFEWEB_AI }}
+          SAFEWEB_AI_MODEL: ${{ vars.SAFEWEB_AI_MODEL }}
+          SAFEWEB_AI_URL: ${{ vars.SAFEWEB_AI_URL }}
+          SAFEWEB_AI_KEY: ${{ secrets.SAFEWEB_AI_KEY }}
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          for v in SAFEWEB_AI SAFEWEB_AI_MODEL SAFEWEB_AI_URL SAFEWEB_AI_KEY NVD_API_KEY; do
+            if [ -z "${!v}" ]; then unset "$v"; fi
+          done
+          args=(--spider "$SPIDER" --observe "$OBSERVE" --out data/api)
+          if [ "$ACTIVE" = "true" ]; then args+=(--active); fi
+          if node bin/scan.js "$TARGET_URL" "${args[@]}"; then
+            echo "status=done" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=error" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload results to R2
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          SCAN_ID: ${{ steps.meta.outputs.scanId }}
+          HOST: ${{ steps.meta.outputs.host }}
+          SLUG: ${{ steps.meta.outputs.slug }}
+          STATUS: ${{ steps.scan.outputs.status || 'error' }}
+        run: |
+          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          DIR="data/api/sites/${SLUG}"
+          STATUS="$STATUS"
+          if [ "$STATUS" = "done" ] && [ -d "$DIR" ]; then
+            aws s3 cp "$DIR/" "s3://${R2_BUCKET}/results/sites/${SLUG}/" --recursive --endpoint-url "$ENDPOINT" --only-show-errors
+          else
+            STATUS="error"
+          fi
+          node -e '
+            const fs = require("fs");
+            let score = null, band = null;
+            try { const r = JSON.parse(fs.readFileSync(`data/api/sites/${process.env.SLUG}/summary.json`)); score = r.scoreReduced; band = r.bandReduced; } catch {}
+            fs.writeFileSync("marker.json", JSON.stringify({ scanId: process.env.SCAN_ID, host: process.env.HOST, status: process.env.STATUS, score, band, finishedAt: new Date().toISOString() }));
+          '
+          aws s3 cp marker.json "s3://${R2_BUCKET}/results/scans/${SCAN_ID}.json" --endpoint-url "$ENDPOINT" --content-type application/json --only-show-errors

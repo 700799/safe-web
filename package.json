@@ -7,7 +7,6 @@
   "bin": { "safe-web": "bin/scan.js" },
   "scripts": {
     "scan": "node bin/scan.js",
-    "serve": "node bin/serve.js",
     "test": "node --test test/scan.test.js"
   },
   "dependencies": {
